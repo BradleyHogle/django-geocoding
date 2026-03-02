@@ -28,6 +28,7 @@ class Location(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=["lat_e6", "lng_e6"], name="uniq_location_latlng_e6"),
+            models.UniqueConstraint(fields=["query_input"], name="uniq_query_input"),
         ]
         indexes = [
             models.Index(fields=["lat_e6", "lng_e6"]),

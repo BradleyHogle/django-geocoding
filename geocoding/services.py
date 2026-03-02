@@ -16,8 +16,8 @@ def geocode_address(address: str) -> dict:
             params={"address": address, "key": settings.GOOGLE_MAPS_API_KEY},
             timeout=5,
         )
-    except requests.exceptions.Timeout:
-        raise GeocodingError("Google API timeout")
+    except requests.exceptions.RequestException as exc:
+        raise GeocodingError(f"Google API request failed: {exc}")
 
     if response.status_code != 200:
         raise GeocodingError(f"HTTP {response.status_code}")
@@ -44,8 +44,8 @@ def reverse_geocode(lat: float, lng: float) -> dict:
             params={"latlng": f"{lat},{lng}", "key": settings.GOOGLE_MAPS_API_KEY},
             timeout=5,
         )
-    except requests.exceptions.Timeout:
-        raise GeocodingError("Google API timeout")
+    except requests.exceptions.RequestException as exc:
+        raise GeocodingError(f"Google API request failed: {exc}")
 
     if response.status_code != 200:
         raise GeocodingError(f"HTTP {response.status_code}")

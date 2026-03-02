@@ -65,8 +65,24 @@ def test_geocode_non_200_http_response_raises_geocoding_error(mock_get):
 def test_geocode_timeout_raises_geocoding_error(mock_get):
     import requests as req
     mock_get.side_effect = req.exceptions.Timeout()
-    with pytest.raises(GeocodingError, match="timeout"):
+    with pytest.raises(GeocodingError, match="request failed"):
         geocode_address("test")
+
+
+@patch("geocoding.services.requests.get")
+def test_geocode_connection_error_raises_geocoding_error(mock_get):
+    import requests as req
+    mock_get.side_effect = req.exceptions.ConnectionError()
+    with pytest.raises(GeocodingError, match="request failed"):
+        geocode_address("test")
+
+
+@patch("geocoding.services.requests.get")
+def test_reverse_geocode_connection_error_raises_geocoding_error(mock_get):
+    import requests as req
+    mock_get.side_effect = req.exceptions.ConnectionError()
+    with pytest.raises(GeocodingError, match="request failed"):
+        reverse_geocode(34.0, -118.0)
 
 
 @patch("geocoding.services.requests.get")

@@ -16,6 +16,13 @@ class AddressDistanceRequestSerializer(serializers.Serializer):
     to_address = serializers.CharField(max_length=512, required=True, allow_blank=False)
 
 
+class DistanceRequestSerializer(serializers.Serializer):
+    lat1 = serializers.FloatField(required=True, min_value=-90, max_value=90)
+    lon1 = serializers.FloatField(required=True, min_value=-180, max_value=180)
+    lat2 = serializers.FloatField(required=True, min_value=-90, max_value=90)
+    lon2 = serializers.FloatField(required=True, min_value=-180, max_value=180)
+
+
 class LocationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Location

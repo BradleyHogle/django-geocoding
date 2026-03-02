@@ -7,11 +7,29 @@ from geocoding.serializers import (
     GeocodeRequestSerializer,
     ReverseGeocodeRequestSerializer,
     AddressDistanceRequestSerializer,
+    DistanceRequestSerializer,
     LocationSerializer,
 )
 from geocoding.services import geocode_address, reverse_geocode, GeocodingError
 from geocoding.models import Location, to_e6
 from geocoding.utils import haversine
+
+
+def _get_or_create_location(query_input, defaults):
+    try:
+        with transaction.atomic():
+            location, created = Location.objects.get_or_create(
+                query_input=query_input, defaults=defaults,
+            )
+    except IntegrityError:
+        location = Location.objects.filter(query_input=query_input).first()
+        if location is None:
+            location = Location.objects.filter(
+                lat_e6=to_e6(defaults["latitude"]),
+                lng_e6=to_e6(defaults["longitude"]),
+            ).first()
+        created = False
+    return location, created
 
 
 class GeocodeView(APIView):
@@ -31,14 +49,17 @@ class GeocodeView(APIView):
         except GeocodingError as e:
             return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
 
-        location = Location.objects.create(
+        location, created = _get_or_create_location(
             query_input=normalized_address,
-            formatted_address=result["formatted_address"],
-            latitude=result["lat"],
-            longitude=result["lng"],
-            place_id=result.get("place_id"),
+            defaults={
+                "formatted_address": result["formatted_address"],
+                "latitude": result["lat"],
+                "longitude": result["lng"],
+                "place_id": result.get("place_id"),
+            },
         )
-        return Response(LocationSerializer(location).data, status=status.HTTP_201_CREATED)
+        resp_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response(LocationSerializer(location).data, status=resp_status)
 
 
 class ReverseGeocodeView(APIView):
@@ -59,43 +80,27 @@ class ReverseGeocodeView(APIView):
         except GeocodingError as e:
             return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
 
-        try:
-            with transaction.atomic():
-                Location.objects.create(
-                    query_input=f"{lat},{lng}",
-                    formatted_address=result["formatted_address"],
-                    latitude=lat,
-                    longitude=lng,
-                    place_id=result.get("place_id"),
-                )
-        except IntegrityError:
-            pass
+        _get_or_create_location(
+            query_input=f"{lat},{lng}",
+            defaults={
+                "formatted_address": result["formatted_address"],
+                "latitude": lat,
+                "longitude": lng,
+                "place_id": result.get("place_id"),
+            },
+        )
 
         return Response({"formatted_address": result["formatted_address"]}, status=status.HTTP_200_OK)
 
 
 class DistanceView(APIView):
     def get(self, request):
-        params = ["lat1", "lon1", "lat2", "lon2"]
-        missing = [p for p in params if p not in request.query_params]
-        if missing:
-            return Response(
-                {"error": f"Missing required parameters: {', '.join(missing)}"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        serializer = DistanceRequestSerializer(data=request.query_params)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        try:
-            lat1 = float(request.query_params["lat1"])
-            lon1 = float(request.query_params["lon1"])
-            lat2 = float(request.query_params["lat2"])
-            lon2 = float(request.query_params["lon2"])
-        except (ValueError, TypeError):
-            return Response(
-                {"error": "All parameters must be numeric"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        distance = haversine(lat1, lon1, lat2, lon2)
+        data = serializer.validated_data
+        distance = haversine(data["lat1"], data["lon1"], data["lat2"], data["lon2"])
         return Response({"distance_km": distance}, status=status.HTTP_200_OK)
 
 
@@ -145,15 +150,13 @@ class AddressDistanceView(APIView):
             }
 
         result = geocode_address(address)
-        try:
-            with transaction.atomic():
-                Location.objects.create(
-                    query_input=address,
-                    formatted_address=result["formatted_address"],
-                    latitude=result["lat"],
-                    longitude=result["lng"],
-                    place_id=result.get("place_id"),
-                )
-        except IntegrityError:
-            pass
+        _get_or_create_location(
+            query_input=address,
+            defaults={
+                "formatted_address": result["formatted_address"],
+                "latitude": result["lat"],
+                "longitude": result["lng"],
+                "place_id": result.get("place_id"),
+            },
+        )
         return result
