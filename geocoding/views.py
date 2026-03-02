@@ -1,7 +1,11 @@
+import logging
+
 from django.db import IntegrityError, transaction
-from rest_framework.views import APIView
-from rest_framework.response import Response
 from rest_framework import status
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+logger = logging.getLogger(__name__)
 
 from geocoding.serializers import (
     GeocodeRequestSerializer,
@@ -42,11 +46,14 @@ class GeocodeView(APIView):
 
         cached = Location.objects.filter(query_input=normalized_address).first()
         if cached:
+            logger.debug("Cache hit for address: %s", normalized_address)
             return Response(LocationSerializer(cached).data, status=status.HTTP_200_OK)
 
+        logger.debug("Cache miss for address: %s", normalized_address)
         try:
             result = geocode_address(normalized_address)
         except GeocodingError as e:
+            logger.warning("Geocoding failed for '%s': %s", normalized_address, e)
             return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
 
         location, created = _get_or_create_location(
@@ -73,11 +80,14 @@ class ReverseGeocodeView(APIView):
 
         cached = Location.objects.filter(lat_e6=to_e6(lat), lng_e6=to_e6(lng)).first()
         if cached:
+            logger.debug("Cache hit for coordinates: %s, %s", lat, lng)
             return Response({"formatted_address": cached.formatted_address}, status=status.HTTP_200_OK)
 
+        logger.debug("Cache miss for coordinates: %s, %s", lat, lng)
         try:
             result = reverse_geocode(lat, lng)
         except GeocodingError as e:
+            logger.warning("Reverse geocoding failed for %s, %s: %s", lat, lng, e)
             return Response({"error": str(e)}, status=status.HTTP_502_BAD_GATEWAY)
 
         _get_or_create_location(

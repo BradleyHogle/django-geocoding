@@ -1,5 +1,9 @@
+import logging
+
 import requests
 from django.conf import settings
+
+logger = logging.getLogger(__name__)
 
 
 class GeocodingError(Exception):
@@ -10,6 +14,7 @@ GEOCODING_BASE_URL = "https://maps.googleapis.com/maps/api/geocode/json"
 
 
 def geocode_address(address: str) -> dict:
+    logger.debug("Geocoding address: %s", address)
     try:
         response = requests.get(
             GEOCODING_BASE_URL,
@@ -38,6 +43,7 @@ def geocode_address(address: str) -> dict:
 
 
 def reverse_geocode(lat: float, lng: float) -> dict:
+    logger.debug("Reverse geocoding: %s, %s", lat, lng)
     try:
         response = requests.get(
             GEOCODING_BASE_URL,
